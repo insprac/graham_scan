@@ -1,0 +1,168 @@
+use std::cmp::Ordering;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Point {
+    pub fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+}
+
+/// Calculates the convex hull of a collection of points using the Graham Scan algorithm.
+/// Uses cross product to compare angles between points.
+/// Returns `None` when points is empty.
+pub fn graham_scan(mut points: Vec<Point>) -> Option<Vec<Point>> {
+    if points.is_empty() {
+        return None;
+    }
+
+    // Find the lowest leftmost point and remove it from points
+    let p0 = find_lowest_point(&points);
+    points.retain(|p| *p != p0);
+
+    // Sort the points in counter-clockwise polar coordinates where p0 is the pivot/center
+    sort_points(p0, &mut points);
+    // Reinsert p0 at the very beginning as the start/end of the hull
+    points.insert(0, p0);
+
+    if points.len() <= 3 {
+        return Some(points);
+    }
+
+    let mut prev = 0;
+    let mut curr = 1;
+    let mut next = 2;
+    while next < points.len() {
+        let cross = cross_product(points[prev], points[curr], points[next]);
+
+        if cross.abs() > 1e-10f32 && cross < 0.0 {
+            // Point takes a clockwise turn - remove current and continue with the current indexes
+            points.remove(curr);
+        } else {
+            // Point is collinear or takes a counter-clockwise turn - keep it and continue
+            prev += 1;
+            curr += 1;
+            next += 1;
+        }
+    }
+
+    Some(points)
+}
+
+/// Finds the lowest and leftmost point to use as the beginning and end of the hull.
+///
+/// # Panics
+///
+/// When points is empty, the caller should account for this beforehand.
+fn find_lowest_point(points: &[Point]) -> Point {
+    points
+        .iter()
+        .reduce(|p1, p2| {
+            match p1.y.partial_cmp(&p2.y) {
+                Some(Ordering::Equal) => {
+                    // Take the leftmost point
+                    if p1.x <= p2.x { p1 } else { p2 }
+                }
+                // p2 is below p1
+                Some(Ordering::Greater) => p2,
+                // p1 is below p2, or partial_cmp returned None
+                _ => p1,
+            }
+        })
+        .copied()
+        .unwrap()
+}
+
+/// Sorts the points in counter-clockwise polar coordinates where p0 is essentially the center of
+/// the coordinate system.
+fn sort_points(p0: Point, points: &mut [Point]) {
+    points.sort_by(|p1, p2| {
+        let cross = cross_product(p0, *p1, *p2);
+
+        if cross.abs() < 1e-10f32 {
+            // Collinear points - sort by distance from p0
+            let p1_dist = (p1.x - p0.x).powi(2) + (p1.y - p0.y).powi(2);
+            let p2_dist = (p2.x - p0.x).powi(2) + (p2.y - p0.y).powi(2);
+            p1_dist.partial_cmp(&p2_dist).unwrap()
+        } else if cross > 0.0 {
+            // p1 is counter-clockwise from p2
+            Ordering::Less
+        } else {
+            // p1 is clockwise from p2
+            Ordering::Greater
+        }
+    });
+}
+
+fn cross_product(pivot: Point, a: Point, b: Point) -> f32 {
+    (a.x - pivot.x) * (b.y - pivot.y) - (a.y - pivot.y) * (b.x - pivot.x)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sort_points;
+
+    use super::{Point, graham_scan, find_lowest_point};
+
+    #[test]
+    fn starting_point_is_lowest_leftmost() {
+        let points = vec![
+            Point::new(1., 0.),
+            Point::new(3., 0.),
+            Point::new(3., -1.),
+            Point::new(-2., -1.), // Lowest/leftmost
+        ];
+
+        let lowest_point = find_lowest_point(&points);
+        assert_eq!(lowest_point, Point::new(-2., -1.));
+    }
+
+    #[test]
+    fn sort_points_counter_clockwise_order() {
+        let p0 = Point::new(0., 0.); // Lowest/leftmost
+
+        let mut points = vec![
+            Point::new(-2., 1.), // third
+            Point::new(-3., 0.5), // forth
+            Point::new(0., 1.), // second
+            Point::new(1., 0.), // first
+        ];
+
+        sort_points(p0, &mut points);
+
+        assert_eq!(points[0], Point::new(1., 0.));
+        assert_eq!(points[1], Point::new(0., 1.));
+        assert_eq!(points[2], Point::new(-2., 1.));
+        assert_eq!(points[3], Point::new(-3., 0.5));
+    }
+
+    #[test]
+    fn algorithm_removes_concave_points() {
+        // Points are defined in counter-clockwise order for easier reasoning
+        let p0 = Point::new(0., -1.);
+        let a = Point::new(5., -1.);
+        let b = Point::new(5., 5.);
+        let c = Point::new(2., 3.); // Would make shape concave, should be removed
+        let d = Point::new(2., 9.);
+        let e = Point::new(-1., 5.); // Would make shape concave, should be removed
+        let f = Point::new(-3., 5.);
+
+        // Make point collection out of order to test counter-clockwise sorting
+        let points = vec![b, p0, f, a, d, e, c];
+        let points = graham_scan(points).unwrap();
+
+        assert_eq!(points.len(), 5);
+
+        assert_eq!(points[0], p0);
+        assert_eq!(points[1], a);
+        assert_eq!(points[2], b);
+        // c was removed
+        assert_eq!(points[3], d);
+        // e was removed
+        assert_eq!(points[4], f);
+    }
+}
