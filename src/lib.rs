@@ -40,15 +40,15 @@ pub fn graham_scan(mut points: Vec<Point>) -> Option<Vec<Point>> {
         if points[index] == points[index - 1] {
             // Point is a duplicate of the previous one - remove it and continue with current index
             points.remove(index);
-        } else if cross.abs() > 1e-10f32 && cross < 0.0 {
-            // Point takes a clockwise turn - remove current and continue with the current indexes
+        } else if cross.abs() < 1e-10f32 || cross < 0.0 {
+            // Point is collinear or takes a clockwise turn - remove and backtrack the index
             points.remove(index);
             if index > 1 {
                 // Backtrack otherwise we may still end up with a concave point
                 index -= 1;
             }
         } else {
-            // Point is collinear or takes a counter-clockwise turn - keep it and continue
+            // Point takes a counter-clockwise turn - keep it and continue
             index += 1;
         }
     }
@@ -225,6 +225,54 @@ mod tests {
             top_left,
             top_right,
             top_left,
+        ];
+
+        let hull = graham_scan(points).unwrap();
+
+        let expected_hull = vec![
+            bottom_left,
+            bottom_right,
+            top_right,
+            top_left,
+        ];
+
+        assert_eq!(hull, expected_hull);
+    }
+
+    #[test]
+    fn collinear_points_are_removed() {
+        // Bottom
+        let bottom_left = Point::new(0., 0.);
+        let bottom_middle = Point::new(0.5, 0.);
+        let bottom_right = Point::new(1., 0.);
+        // Middle right
+        let middle_right_1 = Point::new(1., 0.3);
+        let middle_right_2 = Point::new(1., 0.6);
+        // Top
+        let top_right = Point::new(1., 1.);
+        let top_middle_1 = Point::new(0.8, 1.);
+        let top_middle_2 = Point::new(0.4, 1.);
+        let top_left = Point::new(0., 1.);
+        // Middle left
+        let middle_left_1 = Point::new(0., 0.9);
+        let middle_left_2 = Point::new(0., 0.4);
+
+        let points = vec![
+            // Bottom
+            bottom_left,
+            bottom_middle,
+            bottom_right,
+            // Middle right
+            middle_right_1,
+            middle_right_2,
+            // Top
+            top_left,
+            top_middle_1,
+            top_middle_2,
+            top_right,
+            // Middle left
+            middle_left_1,
+            middle_left_2,
         ];
 
         let hull = graham_scan(points).unwrap();
