@@ -33,20 +33,23 @@ pub fn graham_scan(mut points: Vec<Point>) -> Option<Vec<Point>> {
         return Some(points);
     }
 
-    let mut prev = 0;
-    let mut curr = 1;
-    let mut next = 2;
-    while next < points.len() {
-        let cross = cross_product(points[prev], points[curr], points[next]);
+    let mut index = 1;
+    while index + 1 < points.len() {
+        let cross = cross_product(points[index - 1], points[index], points[index + 1]);
 
-        if cross.abs() > 1e-10f32 && cross < 0.0 {
+        if points[index] == points[index - 1] {
+            // Point is a duplicate of the previous one - remove it and continue with current index
+            points.remove(index);
+        } else if cross.abs() > 1e-10f32 && cross < 0.0 {
             // Point takes a clockwise turn - remove current and continue with the current indexes
-            points.remove(curr);
+            points.remove(index);
+            if index > 1 {
+                // Backtrack otherwise we may still end up with a concave point
+                index -= 1;
+            }
         } else {
             // Point is collinear or takes a counter-clockwise turn - keep it and continue
-            prev += 1;
-            curr += 1;
-            next += 1;
+            index += 1;
         }
     }
 
@@ -106,7 +109,7 @@ fn cross_product(pivot: Point, a: Point, b: Point) -> f32 {
 mod tests {
     use crate::sort_points;
 
-    use super::{Point, graham_scan, find_lowest_point};
+    use super::{Point, find_lowest_point, graham_scan};
 
     #[test]
     fn starting_point_is_lowest_leftmost() {
@@ -126,18 +129,22 @@ mod tests {
         let p0 = Point::new(0., 0.); // Lowest/leftmost
 
         let mut points = vec![
-            Point::new(-2., 1.), // third
+            Point::new(-2., 1.),  // third
             Point::new(-3., 0.5), // forth
-            Point::new(0., 1.), // second
-            Point::new(1., 0.), // first
+            Point::new(0., 1.),   // second
+            Point::new(1., 0.),   // first
         ];
 
         sort_points(p0, &mut points);
 
-        assert_eq!(points[0], Point::new(1., 0.));
-        assert_eq!(points[1], Point::new(0., 1.));
-        assert_eq!(points[2], Point::new(-2., 1.));
-        assert_eq!(points[3], Point::new(-3., 0.5));
+        let expected_points = vec![
+            Point::new(1., 0.),
+            Point::new(0., 1.),
+            Point::new(-2., 1.),
+            Point::new(-3., 0.5),
+        ];
+
+        assert_eq!(points, expected_points);
     }
 
     #[test]
@@ -153,16 +160,48 @@ mod tests {
 
         // Make point collection out of order to test counter-clockwise sorting
         let points = vec![b, p0, f, a, d, e, c];
-        let points = graham_scan(points).unwrap();
+        let hull = graham_scan(points).unwrap();
 
-        assert_eq!(points.len(), 5);
+        // c and e have been removed
+        let expected_hull = vec![p0, a, b, d, f];
 
-        assert_eq!(points[0], p0);
-        assert_eq!(points[1], a);
-        assert_eq!(points[2], b);
-        // c was removed
-        assert_eq!(points[3], d);
-        // e was removed
-        assert_eq!(points[4], f);
+        assert_eq!(hull, expected_hull);
+    }
+
+    #[test]
+    fn correctly_backtracks_after_removing_point() {
+        let points = vec![
+            Point::new(57.5, 20.0),
+            Point::new(17.5, 20.0),
+            Point::new(17.5, -20.0),
+            Point::new(57.5, -20.0),
+            Point::new(-17.5, 20.0),
+            Point::new(-57.5, 20.0),
+            Point::new(-57.5, -20.0),
+            Point::new(-17.5, -20.0),
+            Point::new(20.0, 70.0),
+            Point::new(-20.0, 70.0),
+            Point::new(-20.0, 30.0),
+            Point::new(20.0, 30.0),
+            Point::new(20.0, -30.0),
+            Point::new(-20.0, -30.0),
+            Point::new(-20.0, -70.0),
+            Point::new(20.0, -70.0),
+        ];
+
+        let hull = graham_scan(points).unwrap();
+
+        let expected_hull = vec![
+            Point::new(-20.0, -70.0),
+            Point::new(20.0, -70.0),
+            Point::new(57.5, -20.0),
+            Point::new(57.5, 20.0),
+            Point::new(20.0, 70.0),
+            Point::new(-20.0, 70.0),
+            Point::new(-57.5, 20.0),
+            Point::new(-57.5, -20.0),
+        ];
+
+        assert_eq!(expected_hull, hull);
     }
 }
