@@ -53,6 +53,11 @@ pub fn graham_scan(mut points: Vec<Point>) -> Option<Vec<Point>> {
         }
     }
 
+    // Catch last duplicate point if there is one
+    if points[index] == points[index - 1] {
+        points.remove(index);
+    }
+
     Some(points)
 }
 
@@ -203,5 +208,34 @@ mod tests {
         ];
 
         assert_eq!(expected_hull, hull);
+    }
+
+    #[test]
+    fn duplicate_points_are_removed() {
+        let bottom_left = Point::new(0., 0.);
+        let bottom_right = Point::new(1., 0.);
+        let top_right = Point::new(1., 1.);
+        let top_left = Point::new(0., 1.);
+
+        let points = vec![
+            bottom_left,
+            bottom_right,
+            bottom_left,
+            bottom_right,
+            top_left,
+            top_right,
+            top_left,
+        ];
+
+        let hull = graham_scan(points).unwrap();
+
+        let expected_hull = vec![
+            bottom_left,
+            bottom_right,
+            top_right,
+            top_left,
+        ];
+
+        assert_eq!(hull, expected_hull);
     }
 }
